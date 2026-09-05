@@ -1,15 +1,30 @@
-version: '3.9'
-
 services:
   code-runner:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: edxzone-code-runner
     ports:
       - "3001:3001"
     environment:
       - PORT=3001
+      - NODE_ENV=production
       - ALLOWED_ORIGIN=https://edxzone.in
+      - MAX_OUTPUT_BYTES=524288
+      - RATE_LIMIT_EXECUTE=60
+      - RATE_LIMIT_BATCH=30
     restart: unless-stopped
     mem_limit: 512m
     cpus: '1.0'
-    # No Docker socket needed anymore!
+    pids_limit: 100
+    security_opt:
+      - no-new-privileges:true
+    # Mount temporary execution directory into RAM (tmpfs) for maximum speed and zero disk wear
+    tmpfs:
+      - /tmp/code-runner:size=128m,mode=1777
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+

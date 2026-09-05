@@ -1,0 +1,541 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "EdxZone Code Runner API",
+    "version": "1.1.0",
+    "description": "High-performance, secure code execution API for EdxZone supporting C, C++, Python, Java, and JavaScript with stdin support, batch grading, and process safeguards.",
+    "contact": {
+      "name": "EdxZone Engineering",
+      "url": "https://edxzone.in"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3001",
+      "description": "Local Development Server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Execution",
+      "description": "Code compilation, running, and batch test-case evaluation"
+    },
+    {
+      "name": "System",
+      "description": "Runtime diagnostic and system health endpoints"
+    }
+  ],
+  "paths": {
+    "/execute": {
+      "post": {
+        "tags": ["Execution"],
+        "summary": "Execute single code submission",
+        "description": "Executes a single code snippet with optional standard input (stdin) in an isolated process sandbox.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteRequest"
+              },
+              "examples": {
+                "python": {
+                  "summary": "Python (with Stdin)",
+                  "value": {
+                    "language": "python",
+                    "code": "name = input().strip()\nprint(f'Hello, {name}!')",
+                    "stdin": "EdxZone Developer"
+                  }
+                },
+                "javascript": {
+                  "summary": "JavaScript (Node.js)",
+                  "value": {
+                    "language": "javascript",
+                    "code": "console.log('Hello from JavaScript Node.js sandbox!');"
+                  }
+                },
+                "cpp": {
+                  "summary": "C++ 17 (GCC)",
+                  "value": {
+                    "language": "cpp",
+                    "code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int a, b;\n    if (cin >> a >> b) {\n        cout << (a + b) << endl;\n    } else {\n        cout << \"No input provided\" << endl;\n    }\n    return 0;\n}",
+                    "stdin": "15 25"
+                  }
+                },
+                "c": {
+                  "summary": "C (GCC)",
+                  "value": {
+                    "language": "c",
+                    "code": "#include <stdio.h>\n\nint main() {\n    printf(\"C Code Executed Successfully\\n\");\n    return 0;\n}"
+                  }
+                },
+                "java": {
+                  "summary": "Java (OpenJDK)",
+                  "value": {
+                    "language": "java",
+                    "code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (sc.hasNext()) {\n            System.out.println(\"Java Received: \" + sc.nextLine());\n        } else {\n            System.out.println(\"Hello from Java\");\n        }\n    }\n}",
+                    "stdin": "Testing Java Stdin"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Execution completed successfully (or reported runtime / compile / TLE status)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecuteResponse"
+                },
+                "example": {
+                  "stdout": "Hello, EdxZone Developer!\n",
+                  "stderr": null,
+                  "compile_output": null,
+                  "status": "Accepted",
+                  "status_id": 3,
+                  "time": "0.038",
+                  "memory": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request (missing code, invalid language, or code > 50KB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests (Rate limit exceeded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error during execution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/execute/batch": {
+      "post": {
+        "tags": ["Execution"],
+        "summary": "Batch execute code against multiple test cases",
+        "description": "Compiles once (if compilation is required) and runs against each test case up to 20 cases.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchExecuteRequest"
+              },
+              "examples": {
+                "python_batch": {
+                  "summary": "Python Addition Grader",
+                  "value": {
+                    "language": "python",
+                    "code": "a, b = map(int, input().split())\nprint(a + b)",
+                    "test_cases": [
+                      {
+                        "input": "2 3",
+                        "expected_output": "5",
+                        "is_hidden": false
+                      },
+                      {
+                        "input": "10 20",
+                        "expected_output": "30",
+                        "is_hidden": false
+                      },
+                      {
+                        "input": "-5 5",
+                        "expected_output": "0",
+                        "is_hidden": true
+                      }
+                    ]
+                  }
+                },
+                "javascript_batch": {
+                  "summary": "JavaScript Sum Grader",
+                  "value": {
+                    "language": "javascript",
+                    "code": "const fs = require('fs');\nconst [a, b] = fs.readFileSync(0, 'utf-8').trim().split(/\\s+/).map(Number);\nconsole.log(a + b);",
+                    "test_cases": [
+                      {
+                        "input": "4 6",
+                        "expected_output": "10",
+                        "is_hidden": false
+                      },
+                      {
+                        "input": "100 200",
+                        "expected_output": "300",
+                        "is_hidden": true
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Batch execution results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchExecuteResponse"
+                },
+                "example": {
+                  "compile_output": null,
+                  "status": "Accepted",
+                  "results": [
+                    {
+                      "passed": true,
+                      "input": "2 3",
+                      "expected_output": "5",
+                      "actual_output": "5",
+                      "stderr": null,
+                      "time": "0.039",
+                      "status": "Accepted",
+                      "is_hidden": false
+                    },
+                    {
+                      "passed": true,
+                      "input": "10 20",
+                      "expected_output": "30",
+                      "actual_output": "30",
+                      "stderr": null,
+                      "time": "0.038",
+                      "status": "Accepted",
+                      "is_hidden": false
+                    },
+                    {
+                      "passed": true,
+                      "input": "-5 5",
+                      "expected_output": "0",
+                      "actual_output": "0",
+                      "stderr": null,
+                      "time": "0.037",
+                      "status": "Accepted",
+                      "is_hidden": true
+                    }
+                  ],
+                  "passed_count": 3,
+                  "total_count": 3
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request (invalid body, unsupported language, or > 20 test cases)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal batch execution error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/languages": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Get supported programming languages",
+        "description": "Returns a list of supported language keys and descriptive names.",
+        "responses": {
+          "200": {
+            "description": "Supported languages list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Language"
+                  }
+                },
+                "example": [
+                  { "id": "c", "name": "C (GCC)" },
+                  { "id": "cpp", "name": "C++ 17" },
+                  { "id": "python", "name": "Python 3" },
+                  { "id": "java", "name": "Java" },
+                  { "id": "javascript", "name": "JavaScript (Node.js)" }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Service health check",
+        "description": "Returns runner status, supported languages, and execution mode.",
+        "responses": {
+          "200": {
+            "description": "Health status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                },
+                "example": {
+                  "status": "ok",
+                  "languages": ["c", "cpp", "python", "java", "javascript"],
+                  "runtime": "native (stdin via pipe)",
+                  "node_stdin_test": "passed"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ExecuteRequest": {
+        "type": "object",
+        "required": ["language", "code"],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "Target language ID",
+            "enum": ["c", "cpp", "python", "java", "javascript"]
+          },
+          "code": {
+            "type": "string",
+            "description": "Source code to compile and run (max 50KB)"
+          },
+          "stdin": {
+            "type": "string",
+            "description": "Optional standard input to pass into the process"
+          }
+        }
+      },
+      "ExecuteResponse": {
+        "type": "object",
+        "properties": {
+          "stdout": {
+            "type": "string",
+            "nullable": true,
+            "description": "Standard output produced by the program"
+          },
+          "stderr": {
+            "type": "string",
+            "nullable": true,
+            "description": "Standard error produced by the program"
+          },
+          "compile_output": {
+            "type": "string",
+            "nullable": true,
+            "description": "Compiler error messages (null if compilation succeeded or not required)"
+          },
+          "status": {
+            "type": "string",
+            "description": "Execution status descriptor",
+            "enum": ["Accepted", "Wrong Answer", "Runtime Error", "Time Limit Exceeded", "Compilation Error"]
+          },
+          "status_id": {
+            "type": "integer",
+            "description": "Numeric status ID (3: Accepted, 5: TLE, 6: Compilation Error, 11: Runtime Error)",
+            "example": 3
+          },
+          "time": {
+            "type": "string",
+            "nullable": true,
+            "description": "Elapsed execution time in seconds",
+            "example": "0.038"
+          },
+          "memory": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Peak memory usage in KB (null in native mode)"
+          }
+        }
+      },
+      "TestCase": {
+        "type": "object",
+        "required": ["input", "expected_output"],
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "Input data fed into stdin"
+          },
+          "expected_output": {
+            "type": "string",
+            "description": "Expected output string to compare against stdout"
+          },
+          "is_hidden": {
+            "type": "boolean",
+            "description": "Flag indicating if this test case should hide details from students",
+            "default": false
+          }
+        }
+      },
+      "BatchExecuteRequest": {
+        "type": "object",
+        "required": ["language", "code", "test_cases"],
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": ["c", "cpp", "python", "java", "javascript"]
+          },
+          "code": {
+            "type": "string",
+            "description": "Source code to test"
+          },
+          "test_cases": {
+            "type": "array",
+            "description": "Array of test cases (max 20)",
+            "items": {
+              "$ref": "#/components/schemas/TestCase"
+            }
+          }
+        }
+      },
+      "TestCaseResult": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "description": "True if output matched expected_output and exitCode was 0"
+          },
+          "input": {
+            "type": "string"
+          },
+          "expected_output": {
+            "type": "string"
+          },
+          "actual_output": {
+            "type": "string"
+          },
+          "stderr": {
+            "type": "string",
+            "nullable": true
+          },
+          "time": {
+            "type": "string",
+            "description": "Execution time in seconds for this test case"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["Accepted", "Wrong Answer", "Runtime Error", "Time Limit Exceeded"]
+          },
+          "is_hidden": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BatchExecuteResponse": {
+        "type": "object",
+        "properties": {
+          "compile_output": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": ["Accepted", "Wrong Answer", "Compilation Error"]
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestCaseResult"
+            }
+          },
+          "passed_count": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "Language": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "python"
+          },
+          "name": {
+            "type": "string",
+            "example": "Python 3"
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "ok"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runtime": {
+            "type": "string",
+            "example": "native (stdin via pipe)"
+          },
+          "node_stdin_test": {
+            "type": "string",
+            "example": "passed"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "language and code are required"
+          }
+        }
+      }
+    }
+  }
+}

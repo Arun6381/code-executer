@@ -1,97 +1,125 @@
 # EdxZone Code Runner
 
-Self-hosted Docker-based code execution API. Unlimited, free, secure.
+High-performance, secure code execution API for EdxZone. Designed for competitive programming and online code evaluation.
 
-## How it works
+## Key Features & Optimizations
 
-```
-Next.js App → POST /execute → Express Server → Docker Container → Result
-```
+- **High-Performance In-Memory Execution**: Temporary code runs on RAM (`tmpfs` in Docker) for near-instant file writes and zero disk wear.
+- **Resource & Memory Safety**:
+  - Buffer capping (`512 KB`) with automatic process termination prevents infinite loops (`while(true) print(...)`) from exhausting server RAM.
+  - Process tree termination (`taskkill` / `SIGKILL`) cleans up runaway processes.
+  - Stdin stream error guards prevent unhandled `EPIPE` crashes.
+- **Hardened Security**:
+  - `helmet` HTTP security headers.
+  - Multi-tier rate limiting for single and batch executions.
+  - Non-root user (`node`) execution in containers.
+  - Fork bomb defense (`pids_limit: 100`).
+  - Strict payload size limits (100KB body, 50KB code).
+- **Fast JVM & Compiler Tuning**:
+  - GCC/G++ compilation with `-O2 -pipe`.
+  - Python with `-u -B` (unbuffered, no bytecode disk overhead).
+  - Java JVM tuning (`-XX:TieredStopAtLevel=1 -Xshare:on -Xms16m -Xmx256m`) for reduced cold-start latency.
+- **Cross-Platform Compatibility**:
+  - Seamlessly runs on Linux containers, VPS hosts, macOS, and Windows.
+- **Network Efficiency**:
+  - Gzip/Brotli `compression` middleware reduces payload transfer times for large batch grading results.
+- **Automated Test Suite**:
+  - Built-in end-to-end verification via `npm test`.
 
-Each code submission runs in an **isolated Docker container** with:
-- No internet access (--network none)
-- 128MB RAM limit
-- 0.5 CPU limit
-- 10 second timeout
-- Read-only filesystem
-- Auto-removed after execution
+---
 
 ## Supported Languages
 
-| Language   | Image              | Version  |
-|------------|--------------------|----------|
-| C          | gcc:13             | GCC 13   |
-| C++        | gcc:13             | GCC 13   |
-| Python     | python:3.12-slim   | 3.12     |
-| Java       | openjdk:21-slim    | JDK 21   |
-| JavaScript | node:20-slim       | Node 20  |
+| Language   | Compiler / Runtime | Optimization Flags |
+|------------|--------------------|--------------------|
+| C          | GCC                | `-O2 -pipe -lm`    |
+| C++        | G++ (C++17)        | `-O2 -pipe -std=c++17 -lm` |
+| Python     | Python 3           | `-u -B`            |
+| Java       | OpenJDK Headless   | `-XX:TieredStopAtLevel=1 -Xshare:on` |
+| JavaScript | Node.js            | `--no-warnings`    |
 
-## Deploy Options
+---
 
-### Option 1: Railway (Easiest — Free tier available)
-1. Push /code-runner folder to a GitHub repo
-2. Go to railway.app → New Project → Deploy from GitHub
-3. Set environment variable: ALLOWED_ORIGIN=https://edxzone.in
-4. Railway gives you a URL like: https://code-runner-xxx.railway.app
-5. Add to Vercel: NEXT_PUBLIC_CODE_RUNNER_URL=https://code-runner-xxx.railway.app
+## Quick Start (Local)
 
-### Option 2: Render (Free tier)
-1. Push to GitHub
-2. New Web Service on render.com
-3. Build: docker
-4. Same env vars
-
-### Option 3: Your own VPS (DigitalOcean, AWS EC2, etc.)
 ```bash
-# On your server:
-git clone <your-repo>
-cd code-runner
+# 1. Install dependencies
+npm install
 
-# Pull language Docker images first (one time)
-docker pull gcc:13
-docker pull python:3.12-slim
-docker pull openjdk:21-slim
-docker pull node:20-slim
+# 2. Run automated test suite
+npm test
 
-# Start
-docker-compose up -d
+# 3. Start development server
+npm run dev
+
+# 4. Start production server
+npm start
+```
+
+---
+
+## Docker Deployment
+
+```bash
+# Build and start container with Docker Compose
+docker compose up -d --build
+
+# Inspect logs
+docker compose logs -f
 
 # Check health
 curl http://localhost:3001/health
 ```
 
+---
+
+## Environment Variables
+
+| Variable             | Default                | Description                                         |
+|----------------------|------------------------|-----------------------------------------------------|
+| `PORT`               | `3001`                 | Server port                                         |
+| `NODE_ENV`           | `production`           | Node environment (`production` or `development`)   |
+| `ALLOWED_ORIGIN`     | `*`                    | Allowed CORS origin (or comma-separated list)       |
+| `MAX_OUTPUT_BYTES`   | `524288` (512 KB)      | Output buffer limit before process truncation       |
+| `RATE_LIMIT_EXECUTE` | `60`                   | Max `/execute` requests per minute per IP           |
+| `RATE_LIMIT_BATCH`   | `30`                   | Max `/execute/batch` requests per minute per IP     |
+| `TMP_DIR`            | System temp / `/tmp`   | Working directory for compiled files                |
+
+---
+
 ## API Endpoints
 
-### POST /execute
-Run code with optional stdin.
+### 1. `POST /execute`
+Run code with optional standard input.
 
 ```json
 {
   "language": "python",
-  "code": "print(input())",
-  "stdin": "hello"
+  "code": "name = input(); print(f'Hello, {name}!')",
+  "stdin": "EdxZone"
 }
 ```
 
 Response:
 ```json
 {
-  "stdout": "hello",
+  "stdout": "Hello, EdxZone!",
   "stderr": null,
   "compile_output": null,
   "status": "Accepted",
   "status_id": 3,
-  "time": "0.045"
+  "time": "0.038",
+  "memory": null
 }
 ```
 
-### POST /execute/batch
-Run code against multiple test cases at once.
+### 2. `POST /execute/batch`
+Run code against multiple test cases in a single request.
 
 ```json
 {
-  "language": "python",
-  "code": "a,b=map(int,input().split()); print(a+b)",
+  "language": "javascript",
+  "code": "const [a, b] = require('fs').readFileSync(0, 'utf8').trim().split(' ').map(Number); console.log(a + b);",
   "test_cases": [
     { "input": "3 5", "expected_output": "8", "is_hidden": false },
     { "input": "10 20", "expected_output": "30", "is_hidden": false },
@@ -103,42 +131,31 @@ Run code against multiple test cases at once.
 Response:
 ```json
 {
-  "status": "Accepted",
-  "passed_count": 3,
-  "total_count": 3,
   "compile_output": null,
+  "status": "Accepted",
   "results": [
-    { "passed": true, "input": "3 5", "expected_output": "8", "actual_output": "8", "time": "0.041", "status": "Accepted", "is_hidden": false },
+    { "passed": true, "input": "3 5", "expected_output": "8", "actual_output": "8", "time": "0.042", "status": "Accepted", "is_hidden": false },
     { "passed": true, "input": "10 20", "expected_output": "30", "actual_output": "30", "time": "0.039", "status": "Accepted", "is_hidden": false },
-    { "passed": true, "input": "-5 5", "expected_output": "0", "actual_output": "0", "time": "0.040", "status": "Accepted", "is_hidden": true }
-  ]
+    { "passed": true, "input": "-5 5", "expected_output": "0", "actual_output": "0", "time": "0.038", "status": "Accepted", "is_hidden": true }
+  ],
+  "passed_count": 3,
+  "total_count": 3
 }
 ```
 
-### GET /languages
-Returns list of supported languages.
+### 3. `GET /languages`
+Returns available languages and runtime limits.
 
-### GET /health
-Returns Docker status.
+### 4. `GET /health`
+Returns system status, memory metrics, and runtime health.
 
-## Environment Variables
+---
 
-| Variable         | Default               | Description                  |
-|------------------|-----------------------|------------------------------|
-| PORT             | 3001                  | Server port                  |
-| ALLOWED_ORIGIN   | *                     | CORS allowed origin          |
+## Interactive Swagger UI / OpenAPI Testing
 
-## Add to Vercel
+The API includes an interactive Swagger UI for running code, testing test-cases, and simulating submissions directly from your browser:
 
-```
-NEXT_PUBLIC_CODE_RUNNER_URL=https://your-code-runner-url.railway.app
-```
+- **Swagger UI**: [`http://localhost:3001/docs`](http://localhost:3001/docs) or [`http://localhost:3001/api-docs`](http://localhost:3001/api-docs)
+- **Raw OpenAPI 3.0 JSON**: [`http://localhost:3001/docs.json`](http://localhost:3001/docs.json)
 
-## Security
 
-- Each run = fresh isolated container, auto-deleted after
-- No network access inside containers
-- Memory and CPU hard limits
-- Process count limit (no fork bombs)
-- Read-only filesystem (no file writes)
-- Temp files cleaned up after each run
