@@ -10,7 +10,13 @@ const os           = require('os')
 const { performance } = require('perf_hooks')
 const rateLimit    = require('express-rate-limit')
 const swaggerUi    = require('swagger-ui-express')
-const openApiSpec  = require('./openapi.json')
+
+let openApiSpec = null
+try {
+  openApiSpec = require('./openapi.json')
+} catch (err) {
+  console.warn(`[WARN] Could not load openapi.json: ${err.message}`)
+}
 
 const app  = express()
 const PORT = parseInt(process.env.PORT, 10) || 3001
@@ -393,14 +399,16 @@ app.get('/health', async (req, res) => {
 })
 
 // ── OpenAPI & Swagger UI Documentation ─────────────────────────────
-const swaggerUiOpts = {
-  customSiteTitle: 'EdxZone Code Runner API Docs',
-  customCss: '.swagger-ui .topbar { display: none }',
-}
+if (openApiSpec) {
+  const swaggerUiOpts = {
+    customSiteTitle: 'EdxZone Code Runner API Docs',
+    customCss: '.swagger-ui .topbar { display: none }',
+  }
 
-app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, swaggerUiOpts))
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, swaggerUiOpts))
-app.get('/docs.json', (req, res) => res.json(openApiSpec))
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, swaggerUiOpts))
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, swaggerUiOpts))
+  app.get('/docs.json', (req, res) => res.json(openApiSpec))
+}
 
 let server = null
 
@@ -411,7 +419,9 @@ if (require.main === module) {
     console.log(`   Allowed Origin: ${ALLOWED_ORIGIN}`)
     console.log(`   Temp Dir: ${TMP_DIR}`)
     console.log(`   Languages: ${Object.keys(LANGUAGES).join(', ')}`)
-    console.log(`   Swagger Docs: http://localhost:${PORT}/docs`)
+    if (openApiSpec) {
+      console.log(`   Swagger Docs: http://localhost:${PORT}/docs`)
+    }
   })
 }
 

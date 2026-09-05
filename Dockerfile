@@ -29,7 +29,7 @@ USER node
 RUN npm ci --omit=dev
 
 # Copy application source
-COPY --chown=node:node server.js ./
+COPY --chown=node:node server.js openapi.json ./
 
 EXPOSE 3001
 
