@@ -21,7 +21,7 @@ try {
 const app  = express()
 const PORT = parseInt(process.env.PORT, 10) || 3001
 const MAX_OUTPUT_SIZE = parseInt(process.env.MAX_OUTPUT_BYTES, 10) || 512 * 1024 // 512 KB safeguard
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '*'
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://www.edxzone.in'
 const EXEC_EXT = process.platform === 'win32' ? '.exe' : ''
 const PYTHON_CMD = process.platform === 'win32' ? (process.env.PYTHON_PATH || 'python') : 'python3'
 
